@@ -55,6 +55,8 @@ details li{margin:6px 0 0 18px;font-size:14px}details li small{color:var(--mut)}
 #mdl .r2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #mdl .aksi{display:flex;gap:10px;margin-top:16px}#mdl .aksi .btn{flex:1}
 #mdl .gal{background:#fdecea;border:1px solid #f3c1bb;color:#8a2a20;border-radius:12px;padding:9px 12px;font-size:13px;margin-top:12px;font-weight:600}
+/* Tabel tetap di komputer: judul, ringkasan, dan filter tetap terlihat, hanya baris tabel yang bergulir di dalam kotaknya */
+@media(min-width:761px){.tw{max-height:calc(100vh - 330px);max-height:calc(100dvh - 330px);min-height:280px}th{z-index:1;box-shadow:0 1px 0 var(--ln)}}
 @media(max-width:760px){#segar{flex-basis:100%}.btns .btn{padding:0 10px}.tw{display:none}.cards{display:block}.btns{width:100%}.btns .btn{flex:1}.head h1{font-size:19px}.k b{font-size:21px}.sp{display:none}.tools .in{flex:1;min-width:140px}}
 </style>
 </head>
@@ -137,7 +139,7 @@ function render(){
   var bl=R.daftar.filter(function(d){return d.s==="kosong"});
   h+='<details><summary>Belum mengisi ('+bl.length+')</summary><ul>'+(bl.length?bl.map(function(d){return '<li>'+esc(d.n)+' <small>· '+esc(d.p)+', '+esc(d.k)+' · '+esc(d.j)+'</small></li>'}).join(""):"<li>Semua sudah mengisi.</li>")+'</ul></details>';
   h+='<div class="warn">🔒 Halaman ini berisi data pribadi. Jangan membagikan tautan ini. Setelah selesai mengambil data, hapus Google Sheet dan aplikasi ini.</div>';
-  var y=window.scrollY;app.innerHTML=h;window.scrollTo(0,y);
+  var y=window.scrollY,tw0=app.querySelector('.tw'),ty=tw0?tw0.scrollTop:0;app.innerHTML=h;window.scrollTo(0,y);var tw1=app.querySelector('.tw');if(tw1&&ty)tw1.scrollTop=ty;
   var s=document.getElementById("cari");if(s&&cari){s.focus();s.setSelectionRange(cari.length,cari.length)}
 }
 app.addEventListener("click",function(ev){
