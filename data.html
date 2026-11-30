@@ -120,7 +120,7 @@ function render(){
   var kels=uniq(dj.map(function(d){return d.k})),poss=uniq(dj.filter(function(d){return !fKel||d.k===fKel}).map(function(d){return d.p}));
   var rows=baris(jenis);
   var h='<div class="head"><img src="logo.png" alt=""><div><h1>Data BPJS Ketenagakerjaan</h1><small>Kader Posyandu · Kecamatan Palu Utara</small></div></div>';
-  h+='<div class="kpis"><div class="k ok"><small>Sudah mengisi</small><b>'+sudah+' <span>dari '+tot+'</span></b></div><div class="k no"><small>Belum mengisi</small><b>'+belum+'</b></div><div class="sp"></div><div class="btns"><button class="btn o" id="segar"'+(muat_?" disabled":"")+'>⟳ '+(muat_?"Memperbarui…":"Perbarui sekarang")+'</button><button class="btn o" id="gbr"'+(sibuk?" disabled":"")+'>🖼 Unduh belum mengisi (gambar)</button><button class="btn" id="xls"'+(sibuk?" disabled":"")+'>⬇ Unduh Excel</button></div></div>';
+  h+='<div class="kpis"><div class="k ok"><small>Sudah mengisi</small><b>'+sudah+' <span>dari '+tot+'</span></b></div><div class="k no"><small>Belum mengisi</small><b>'+belum+'</b></div><div class="sp"></div><div class="btns"><button class="btn o" id="segar"'+(muat_?" disabled":"")+'>⟳ '+(muat_?"Memperbarui…":"Perbarui sekarang")+'</button><button class="btn o" id="gbr"'+(sibuk?" disabled":"")+'>🖼 Unduh belum mengisi (gambar)</button><button class="btn o" id="vcf"'+(sibuk?" disabled":"")+'>📇 Unduh kontak (.vcf)</button><button class="btn" id="xls"'+(sibuk?" disabled":"")+'>⬇ Unduh Excel</button></div></div>';
   if(sibuk)h+='<div class="foot" role="status">'+esc(sibuk)+'</div>';
   h+='<div class="foot" role="status">'+(terakhir?'Terakhir diperbarui: '+esc(terakhir):'')+(kabar?' · <b style="color:var(--g2)">'+esc(kabar)+'</b>':'')+'</div>';
   h+='<div class="tools"><div class="seg"><button data-j="Balita" class="'+(jenis==="Balita"?"on":"")+'">Posyandu Balita</button><button data-j="Lansia" class="'+(jenis==="Lansia"?"on":"")+'">Posyandu Lansia</button></div>';
@@ -147,6 +147,7 @@ app.addEventListener("click",function(ev){
   if(t.dataset.u){bukaUbah(t.dataset.u);return}
   if(t.dataset.j){jenis=t.dataset.j;fKel="";fPos="";render()}
   else if(t.id==="segar")segar();
+  else if(t.id==="vcf")unduhKontak();
   else if(t.id==="xls")unduhExcel();
   else if(t.id==="gbr")unduhGambar();
 });
@@ -160,6 +161,22 @@ function simpan(blob,nama){var u=URL.createObjectURL(blob),a=document.createElem
 function semua(j){return R.isi.filter(function(x){return x.j===j})}
 function b64buf(b){var s=atob(b),n=s.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=s.charCodeAt(i);return u.buffer}
 
+function noWA(h){var d=String(h||"").replace(/\D/g,"");if(d.length<9)return"";if(d.indexOf("62")===0)return"+"+d;if(d.charAt(0)==="0")return"+62"+d.slice(1);if(d.charAt(0)==="8")return"+62"+d;return"+"+d}
+function vEsc(t){return String(t).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g," ")}
+/* Berkas kontak (.vcf) semua kader: Nama - Posyandu - Jenis - Kelurahan, kader pengganti diberi tambahan - Pengganti */
+function unduhKontak(){
+  if(!R)return;
+  var v=[],ada={},lewat=0;
+  R.isi.forEach(function(x){
+    var tel=noWA(x.hp);if(!tel){lewat++;return}
+    var nm=[x.nama,x.p,x.j,x.k].concat(x.peng?["Pengganti"]:[]).join(" - ");
+    var kunci=nm+"|"+tel;if(ada[kunci])return;ada[kunci]=1;
+    v.push("BEGIN:VCARD\r\nVERSION:3.0\r\nN:;"+vEsc(nm)+";;;\r\nFN:"+vEsc(nm)+"\r\nTEL;TYPE=CELL:"+tel+"\r\nEND:VCARD\r\n");
+  });
+  if(!v.length){kabar="Belum ada nomor HP yang bisa disimpan.";render();return}
+  simpan(new Blob([v.join("")],{type:"text/vcard;charset=utf-8"}),"Kontak-Kader-Posyandu.vcf");
+  kabar=v.length+" kontak diunduh"+(lewat?" ("+lewat+" tanpa nomor HP dilewati)":"")+". Buka berkasnya di HP lalu pilih tambahkan semua kontak.";render();
+}
 function unduhExcel(){
   sibuk="Menyiapkan file Excel…";render();
   Promise.all([window.ExcelJS?0:skrip("lib/exceljs.min.js"),window.BK_FORM?0:skrip("lib/form-bpjs.js")]).then(function(){
