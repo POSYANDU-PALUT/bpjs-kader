@@ -120,7 +120,7 @@ function render(){
   var kels=uniq(dj.map(function(d){return d.k})),poss=uniq(dj.filter(function(d){return !fKel||d.k===fKel}).map(function(d){return d.p}));
   var rows=baris(jenis);
   var h='<div class="head"><img src="logo.png" alt=""><div><h1>Data BPJS Ketenagakerjaan</h1><small>Kader Posyandu · Kecamatan Palu Utara</small></div></div>';
-  h+='<div class="kpis"><div class="k ok"><small>Sudah mengisi</small><b>'+sudah+' <span>dari '+tot+'</span></b></div><div class="k no"><small>Belum mengisi</small><b>'+belum+'</b></div><div class="sp"></div><div class="btns"><button class="btn o" id="segar"'+(muat_?" disabled":"")+'>⟳ '+(muat_?"Memperbarui…":"Perbarui sekarang")+'</button><button class="btn o" id="gbr"'+(sibuk?" disabled":"")+'>🖼 Unduh belum mengisi (gambar)</button><button class="btn o" id="vcf"'+(sibuk?" disabled":"")+'>📇 Unduh kontak (.vcf)</button><button class="btn" id="xls"'+(sibuk?" disabled":"")+'>⬇ Unduh Excel</button></div></div>';
+  h+='<div class="kpis"><div class="k ok"><small>Sudah mengisi</small><b>'+sudah+' <span>dari '+tot+'</span></b></div><div class="k no"><small>Belum mengisi</small><b>'+belum+'</b></div><div class="sp"></div><div class="btns"><button class="btn o" id="segar"'+(muat_?" disabled":"")+'>⟳ '+(muat_?"Memperbarui…":"Perbarui sekarang")+'</button><button class="btn o" id="gbr"'+(sibuk?" disabled":"")+'>🖼 Unduh belum mengisi (gambar)</button><button class="btn o" id="vcf"'+(sibuk?" disabled":"")+'>📇 Unduh kontak (.vcf)</button><button class="btn" id="xls"'+(sibuk?" disabled":"")+'>⬇ Unduh Excel</button><button class="btn o" id="pdf"'+(sibuk?" disabled":"")+'>📄 Unduh PDF daftar kader</button></div></div>';
   if(sibuk)h+='<div class="foot" role="status">'+esc(sibuk)+'</div>';
   h+='<div class="foot" role="status">'+(terakhir?'Terakhir diperbarui: '+esc(terakhir):'')+(kabar?' · <b style="color:var(--g2)">'+esc(kabar)+'</b>':'')+'</div>';
   h+='<div class="tools"><div class="seg"><button data-j="Balita" class="'+(jenis==="Balita"?"on":"")+'">Posyandu Balita</button><button data-j="Lansia" class="'+(jenis==="Lansia"?"on":"")+'">Posyandu Lansia</button></div>';
@@ -150,6 +150,7 @@ app.addEventListener("click",function(ev){
   else if(t.id==="vcf")unduhKontak();
   else if(t.id==="xls")unduhExcel();
   else if(t.id==="gbr")unduhGambar();
+  else if(t.id==="pdf")unduhPdf();
 });
 app.addEventListener("change",function(ev){var t=ev.target;if(t.id==="fkel"){fKel=t.value;fPos="";render()}else if(t.id==="fpos"){fPos=t.value;render()}});
 app.addEventListener("input",function(ev){if(ev.target.id==="cari"){cari=ev.target.value;render()}});
@@ -239,6 +240,92 @@ function unduhGambar(){
       if(!b){sibuk="Gambar belum bisa dibuat. Muat ulang halaman lalu coba lagi.";render();return}
       simpan(b,"Belum-mengisi-BPJS-"+tanggalFile()+".png");sibuk="";render()},"image/png");
   }catch(e){sibuk="Gambar belum bisa dibuat. Muat ulang halaman lalu coba lagi.";render();console.error(e)}
+}
+
+/* PDF daftar kader: A4 tegak, Balita lalu Lansia (mulai halaman baru). Kolom: No, Nama, Nama Posyandu, Kelurahan, Puskesmas.
+   Isinya nama sesuai SK saja (tanpa NIK atau data pribadi). Sel Posyandu, Kelurahan, dan Puskesmas digabung per kelompok. */
+function puskesmasDari(kel){
+  var k=String(kel||"").toLowerCase();
+  return (k.indexOf("pajeko")>=0||k.indexOf("ngapa")>=0)?"Puskesmas Tawaeli":"Puskesmas Mamboro";
+}
+function unduhPdf(){
+  if(!R)return;
+  sibuk="Menyiapkan PDF…";render();
+  (window.jspdf?Promise.resolve():skrip("lib/jspdf.umd.min.js")).then(function(){
+    var doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+    var W=[10,62,38,36,34],X=[15],i,rowH=7,headH=11,batas=280,pertama=true,jum=0;
+    for(i=0;i<W.length;i++)X.push(X[i]+W[i]);
+    doc.setLineWidth(0.25);doc.setDrawColor(0);doc.setTextColor(0);
+    function muatkan(teks,lebar,ukuran,tebal){doc.setFont("times",tebal?"bold":"normal");doc.setFontSize(ukuran);return doc.splitTextToSize(String(teks),lebar)}
+    function satuBaris(teks,lebar,tebal){
+      var u=10.5;doc.setFont("times",tebal?"bold":"normal");doc.setFontSize(u);
+      while(u>8.5&&doc.getTextWidth(teks)>lebar){u-=0.5;doc.setFontSize(u)}
+      var t=String(teks);
+      while(t.length>2&&doc.getTextWidth(t)>lebar)t=t.slice(0,-2);
+      return t===String(teks)?t:t.replace(/\s+$/,"")+"…";
+    }
+    function sel(kol,y,h,teks){
+      doc.rect(X[kol],y,W[kol],h);
+      var u=9.5,lh,baris,lebar=W[kol]-3;
+      for(;;){baris=muatkan(teks,lebar,u,true);lh=u*0.3528*1.12;if(baris.length*lh<=h-0.8||u<=7)break;u-=0.5}
+      var awal=y+h/2-baris.length*lh/2+lh/2;
+      baris.forEach(function(b,k){doc.text(b,X[kol]+W[kol]/2,awal+k*lh,{align:"center",baseline:"middle"})});
+    }
+    ["Balita","Lansia"].forEach(function(j){
+      var L=R.daftar.filter(function(d){return d.j===j});
+      if(!L.length)return;
+      if(!pertama)doc.addPage();pertama=false;
+      var n=L.length,poskel={};L.forEach(function(d){poskel[d.k+"|"+d.p]=1});
+      var kunci=[
+        null,null,
+        L.map(function(d){return d.k+"|"+d.p}),
+        L.map(function(d){return d.k}),
+        L.map(function(d){return puskesmasDari(d.k)})
+      ];
+      doc.setFont("times","bold");doc.setFontSize(14);doc.text("DAFTAR KADER POSYANDU "+j.toUpperCase(),105,20,{align:"center"});
+      doc.setFont("times","normal");doc.setFontSize(11);doc.text("Pendaftaran BPJS Ketenagakerjaan \u00b7 Kecamatan Palu Utara",105,26,{align:"center"});
+      doc.setFontSize(10);doc.text("Jumlah: "+n+" kader dari "+Object.keys(poskel).length+" Posyandu",105,31,{align:"center"});
+      var mulai=0,y0=37;
+      while(mulai<n){
+        var y=y0,muat=Math.floor((batas-y-headH)/rowH);if(muat<1)muat=1;
+        var a=mulai,b=Math.min(n-1,mulai+muat-1);
+        /* judul kolom */
+        doc.setFillColor(238,238,238);doc.rect(X[0],y,X[5]-X[0],headH,"FD");
+        doc.setFont("times","bold");doc.setFontSize(9.5);
+        ["NO","N A M A","NAMA POSYANDU","KELURAHAN","PUSKESMAS"].forEach(function(t,c){
+          if(c>0)doc.line(X[c],y,X[c],y+headH);
+          var bs=doc.splitTextToSize(t,W[c]-3),lh=4;
+          bs.forEach(function(x,k){doc.text(x,X[c]+W[c]/2,y+headH/2-bs.length*lh/2+lh/2+k*lh,{align:"center",baseline:"middle"})});
+        });
+        y+=headH;
+        /* kolom No dan Nama, satu baris satu kader */
+        for(var r=a;r<=b;r++){
+          var ry=y+(r-a)*rowH;
+          doc.rect(X[0],ry,W[0],rowH);doc.rect(X[1],ry,W[1],rowH);
+          doc.setFont("times","normal");doc.setFontSize(10.5);
+          doc.text((r+1)+".",X[0]+W[0]/2,ry+rowH/2,{align:"center",baseline:"middle"});
+          var nm=satuBaris(L[r].n||"",W[1]-4,false);
+          doc.text(nm,X[1]+2,ry+rowH/2,{baseline:"middle"});
+        }
+        /* sel gabungan: kelompok yang sama berurutan jadi satu kotak (dipotong di batas halaman) */
+        [2,3,4].forEach(function(c){
+          var r1=a;
+          while(r1<=b){
+            var r2=r1;while(r2+1<=b&&kunci[c][r2+1]===kunci[c][r1])r2++;
+            var teks=c===2?L[r1].p:(c===3?L[r1].k:puskesmasDari(L[r1].k));
+            sel(c,y+(r1-a)*rowH,(r2-r1+1)*rowH,teks);
+            r1=r2+1;
+          }
+        });
+        jum++;mulai=b+1;
+        if(mulai<n){doc.addPage();y0=15}
+      }
+    });
+    var tot=doc.getNumberOfPages();
+    for(i=1;i<=tot;i++){doc.setPage(i);doc.setFont("times","normal");doc.setFontSize(9);doc.setTextColor(90);doc.text("Halaman "+i+" dari "+tot,105,290,{align:"center"})}
+    simpan(doc.output("blob"),"Daftar-kader-BPJS.pdf");
+    sibuk="";kabar="PDF daftar kader diunduh ("+tot+" halaman)";render();
+  }).catch(function(e){sibuk="PDF belum bisa dibuat. Muat ulang halaman lalu coba lagi.";render();console.error(e)});
 }
 /* ---------- ubah data oleh petugas ---------- */
 var mdl=document.getElementById("mdl"),uRes="",uBusy=false;
