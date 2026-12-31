@@ -243,7 +243,7 @@ function unduhGambar(){
 }
 
 /* PDF daftar kader: A4 tegak, Balita lalu Lansia (mulai halaman baru). Kolom: No, Nama, Nama Posyandu, Kelurahan, Puskesmas.
-   Isinya nama sesuai SK saja (tanpa NIK atau data pribadi). Sel Posyandu, Kelurahan, dan Puskesmas digabung per kelompok. */
+   Isinya nama kader yang mengisi (pengganti ikut), tanpa NIK atau data pribadi lain. Sel Posyandu, Kelurahan, dan Puskesmas digabung per kelompok. */
 function puskesmasDari(kel){
   var k=String(kel||"").toLowerCase();
   return (k.indexOf("pajeko")>=0||k.indexOf("ngapa")>=0)?"Puskesmas Tawaeli":"Puskesmas Mamboro";
@@ -276,6 +276,9 @@ function unduhPdf(){
       if(!L.length)return;
       if(!pertama)doc.addPage();pertama=false;
       var n=L.length,poskel={};L.forEach(function(d){poskel[d.k+"|"+d.p]=1});
+      /* Nama yang dicetak: nama kader yang benar-benar mengisi (termasuk pengganti, sesuai data terbaru). Bila belum mengisi, nama SK. */
+      var isiId={};R.isi.forEach(function(z){if(isiId[z.id]==null)isiId[z.id]=z.nama});
+      var namaCetak=L.map(function(d){var v=isiId[d.id];return (v&&String(v).replace(/\s+/g," ").trim())||d.n||""});
       var kunci=[
         null,null,
         L.map(function(d){return d.k+"|"+d.p}),
@@ -304,7 +307,7 @@ function unduhPdf(){
           doc.rect(X[0],ry,W[0],rowH);doc.rect(X[1],ry,W[1],rowH);
           doc.setFont("times","normal");doc.setFontSize(10.5);
           doc.text((r+1)+".",X[0]+W[0]/2,ry+rowH/2,{align:"center",baseline:"middle"});
-          var nm=satuBaris(L[r].n||"",W[1]-4,false);
+          var nm=satuBaris(namaCetak[r],W[1]-4,false);
           doc.text(nm,X[1]+2,ry+rowH/2,{baseline:"middle"});
         }
         /* sel gabungan: kelompok yang sama berurutan jadi satu kotak (dipotong di batas halaman) */
